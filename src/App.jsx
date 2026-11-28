@@ -404,6 +404,9 @@ export default function App() {
   const [planoTurnoFiltro, setPlanoTurnoFiltro] = useState(() => turnoPorHora());
   const [planoTurnoPersonalizado, setPlanoTurnoPersonalizado] = useState(null);
   const [planoTurnoModalAbierto, setPlanoTurnoModalAbierto] = useState(false);
+  // La nota de una mesa (al pasar por encima) se cierra al cambiar de turno o de día:
+  // si no, se quedaba abierta encima de la mesa del turno nuevo.
+  useEffect(() => { setHoveredMesa(null); }, [planoTurnoFiltro, planoTurnoPersonalizado, planoFecha]);
   const [planoTurnoDesde, setPlanoTurnoDesde] = useState("13:30");
   const [planoTurnoHasta, setPlanoTurnoHasta] = useState("16:00");
   // Modo reasignación de mesas en el plano
@@ -3796,7 +3799,7 @@ Buenas y Santas`;
                   scaleY: svgRect.height / VH,
                 });
               } : null}
-              onMouseLeave={!modoReasignar && res && res.notas ? () => setHoveredMesa(null) : null}>
+              onMouseLeave={() => setHoveredMesa(null)}>
               <rect x={mx+1} y={my+2} width={mw} height={mh} rx={RR+1} fill="rgba(0,0,0,0.04)"/>
               <rect x={mx} y={my} width={mw} height={mh} rx={RR}
                 fill={isDropTarget ? "#e8f5e9" : fill}
