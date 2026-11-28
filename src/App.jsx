@@ -417,6 +417,9 @@ export default function App() {
   // Modal confirmación ajuste mesas 6 pax
   const [confirmarAjuste6, setConfirmarAjuste6] = useState(null);
   const [modalWaTodos, setModalWaTodos] = useState(null); // { fecha } o null
+  // "WhatsApp a todos": de uno en uno, un clic por reserva (el navegador no
+  // deja abrir la app de WhatsApp muchas veces seguidas sin clic).
+  const [colaWa, setColaWa] = useState(null); // { lista, i } o null
   // Pregunta 2 o 3 mesas al asignar reserva de 6 pax en drag&drop
   const [pregunta6pax, setPregunta6pax] = useState(null); // { reservaId, mesaDestino }
   // Misma pregunta pero al arrastrar una reserva de 6 pax desde el panel lateral del Plano
@@ -2277,7 +2280,10 @@ Buenas y Santas`;
 
     const waUrl = `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
     const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-    if (isIOS) { window.location.href = waUrl; } else { window.open(waUrl, "_blank"); }
+    // Ordenador: se abre directo el WhatsApp de escritorio (sin la página
+    // intermedia de wa.me, que solo abría la app unas pocas veces).
+    if (isIOS) { window.location.href = waUrl; }
+    else { window.location.href = `whatsapp://send?phone=${tel}&text=${encodeURIComponent(msg)}`; }
   };
 
   // ── Botón WhatsApp reutilizable ──────────────────────────────────────────────
@@ -5465,10 +5471,8 @@ Buenas y Santas`;
         const reservasNoche = reservasDia.filter(r => getTurno(r.hora) === "noche");
         const enviarATurno = (lista) => {
           if (lista.length === 0) { showToast("No hay reservas con teléfono en ese turno", "error"); return; }
-          lista.forEach((r, i) => {
-            setTimeout(() => enviarWhatsApp(r, "confirmar"), i * 400);
-          });
-          showToast(`Abriendo WhatsApp para ${lista.length} reserva${lista.length > 1 ? "s" : ""}...`);
+          enviarWhatsApp(lista[0], "confirmar");
+          if (lista.length > 1) setColaWa({ lista, i: 1 });
           setModalWaTodos(null);
         };
         return (
@@ -5496,6 +5500,28 @@ Buenas y Santas`;
               <button className="btn-outline" style={{ marginTop: 18, width: "100%", fontSize: 11, color: "#888", borderColor: "#ccc" }}
                 onClick={() => setModalWaTodos(null)}>Cancelar</button>
             </div>
+          </div>
+        );
+      })()}
+
+      {/* ── WHATSAPP A TODOS: barrita "Siguiente" ── */}
+      {colaWa && colaWa.i < colaWa.lista.length && (() => {
+        const r = colaWa.lista[colaWa.i];
+        const siguiente = () => {
+          enviarWhatsApp(r, "confirmar");
+          setColaWa(colaWa.i + 1 < colaWa.lista.length ? { lista: colaWa.lista, i: colaWa.i + 1 } : null);
+        };
+        return (
+          <div style={{ position: "fixed", left: "50%", bottom: 24, transform: "translateX(-50%)", zIndex: 80,
+            display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "#fff",
+            border: "1.5px solid #81c784", borderRadius: 8, boxShadow: "0 4px 16px rgba(0,0,0,.18)" }}>
+            <button onClick={siguiente}
+              style={{ padding: "10px 18px", fontFamily: "'Jost', sans-serif", fontSize: 13, fontWeight: 600, cursor: "pointer",
+                background: "#25d366", color: "#fff", border: "none", borderRadius: 6 }}>
+              Siguiente: {r.nombre} ({colaWa.i + 1} de {colaWa.lista.length})
+            </button>
+            <button className="btn-outline" style={{ fontSize: 11, color: "#888", borderColor: "#ccc" }}
+              onClick={() => setColaWa(null)}>Terminar</button>
           </div>
         );
       })()}
