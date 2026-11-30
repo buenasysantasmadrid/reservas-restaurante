@@ -5469,7 +5469,10 @@ Buenas y Santas`;
 
       {/* ── MODAL WHATSAPP A TODOS ── */}
       {modalWaTodos && (() => {
-        const reservasDia = reservas.filter(r => r.fecha === modalWaTodos.fecha && r.estado !== "cancelada" && r.telefono);
+        // 30/11/2026 (Luciana): a las ya confirmadas no se les manda. Las que confirmó la web sola
+        // (tomadaPor SISTEMA) sí, porque nadie ha hablado con el cliente.
+        const reservasDia = reservas.filter(r => r.fecha === modalWaTodos.fecha && r.telefono && !r.esGemelaDobleTurno &&
+          (r.estado === "tomada" || (r.estado === "confirmada" && r.tomadaPor === "SISTEMA")));
         const reservasMediodia = reservasDia.filter(r => { const t = getTurno(r.hora); return t === "t1" || t === "t2"; });
         const reservasNoche = reservasDia.filter(r => getTurno(r.hora) === "noche");
         const enviarATurno = (lista) => {
