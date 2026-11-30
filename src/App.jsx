@@ -423,11 +423,6 @@ export default function App() {
   // "WhatsApp a todos": de uno en uno, un clic por reserva (el navegador no
   // deja abrir la app de WhatsApp muchas veces seguidas sin clic).
   const [colaWa, setColaWa] = useState(null); // { lista, i } o null
-  // 30/11/2026 (Luciana): "Preparar todos los borradores": abre los chats solo, uno
-  // tras otro con pausas irregulares (2,5 a 5 s), y quedan como borradores en el
-  // WhatsApp de escritorio; ella los envía al final. Solo en ordenador.
-  const [prepWa, setPrepWa] = useState(null); // { total, hechos, nombre, fin } o null
-  const pararWaRef = useRef(false);
   // Pregunta 2 o 3 mesas al asignar reserva de 6 pax en drag&drop
   const [pregunta6pax, setPregunta6pax] = useState(null); // { reservaId, mesaDestino }
   // Misma pregunta pero al arrastrar una reserva de 6 pax desde el panel lateral del Plano
@@ -5483,39 +5478,6 @@ Buenas y Santas`;
           if (lista.length > 1) setColaWa({ lista, i: 1 });
           setModalWaTodos(null);
         };
-        const esMovil = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-        const prepararBorradores = async (lista) => {
-          if (lista.length === 0) { showToast("No hay reservas con teléfono en ese turno", "error"); return; }
-          setModalWaTodos(null);
-          setColaWa(null);
-          pararWaRef.current = false;
-          let hechos = 0;
-          for (let i = 0; i < lista.length; i++) {
-            if (pararWaRef.current) break;
-            setPrepWa({ total: lista.length, hechos: i, nombre: lista[i].nombre, fin: false });
-            enviarWhatsApp(lista[i], "confirmar");
-            hechos = i + 1;
-            if (i < lista.length - 1) await new Promise(res => setTimeout(res, 2500 + Math.random() * 2500));
-          }
-          setPrepWa({ total: lista.length, hechos, nombre: "", fin: true });
-        };
-        const botonTurno = (titulo, lista) => (
-          <div style={{ border: "1.5px solid #81c784", borderRadius: 6, padding: 10, background: "#f6fbf6" }}>
-            <div style={{ fontFamily: "'Jost', sans-serif", fontSize: 13, letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, color: "#1b5e20", marginBottom: 8 }}>
-              {titulo} ({lista.length})
-            </div>
-            {!esMovil && (
-              <button onClick={() => prepararBorradores(lista)}
-                style={{ width: "100%", padding: "11px 14px", fontFamily: "'Jost', sans-serif", fontSize: 13, fontWeight: 600, cursor: "pointer", background: "#25d366", color: "#fff", border: "none", borderRadius: 6, marginBottom: 6 }}>
-                Preparar todos los borradores
-              </button>
-            )}
-            <button onClick={() => enviarATurno(lista)}
-              style={{ width: "100%", padding: "8px 14px", fontFamily: "'Jost', sans-serif", fontSize: 12, cursor: "pointer", background: "#e8f5e9", color: "#1b5e20", border: "1px solid #81c784", borderRadius: 6 }}>
-              Uno a uno (con "Siguiente")
-            </button>
-          </div>
-        );
         return (
           <div className="overlay" style={{ zIndex: 70 }} onClick={e => e.target === e.currentTarget && setModalWaTodos(null)}>
             <div className="modal" style={{ maxWidth: 400, textAlign: "center", padding: "40px 36px" }}>
@@ -5527,8 +5489,16 @@ Buenas y Santas`;
                 ¿A qué turno quieres enviar la reconfirmación?
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {botonTurno("Mediodía", reservasMediodia)}
-                {botonTurno("Noche", reservasNoche)}
+                <button
+                  onClick={() => enviarATurno(reservasMediodia)}
+                  style={{ padding: "12px 20px", fontFamily: "'Jost', sans-serif", fontSize: 13, letterSpacing: 1, textTransform: "uppercase", cursor: "pointer", background: "#e8f5e9", color: "#1b5e20", border: "1.5px solid #81c784", borderRadius: 6, fontWeight: 600 }}>
+                  Mediodía ({reservasMediodia.length})
+                </button>
+                <button
+                  onClick={() => enviarATurno(reservasNoche)}
+                  style={{ padding: "12px 20px", fontFamily: "'Jost', sans-serif", fontSize: 13, letterSpacing: 1, textTransform: "uppercase", cursor: "pointer", background: "#e8f5e9", color: "#1b5e20", border: "1.5px solid #81c784", borderRadius: 6, fontWeight: 600 }}>
+                  Noche ({reservasNoche.length})
+                </button>
               </div>
               <button className="btn-outline" style={{ marginTop: 18, width: "100%", fontSize: 11, color: "#888", borderColor: "#ccc" }}
                 onClick={() => setModalWaTodos(null)}>Cancelar</button>
@@ -5538,7 +5508,7 @@ Buenas y Santas`;
       })()}
 
       {/* ── WHATSAPP A TODOS: barrita "Siguiente" ── */}
-      {colaWa && !prepWa && colaWa.i < colaWa.lista.length && (() => {
+      {colaWa && colaWa.i < colaWa.lista.length && (() => {
         const r = colaWa.lista[colaWa.i];
         const siguiente = () => {
           enviarWhatsApp(r, "confirmar");
@@ -5558,27 +5528,6 @@ Buenas y Santas`;
           </div>
         );
       })()}
-
-      {/* ── WHATSAPP A TODOS: preparando borradores ── */}
-      {prepWa && (
-        <div style={{ position: "fixed", left: "50%", bottom: 24, transform: "translateX(-50%)", zIndex: 80, maxWidth: "92vw",
-          display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "#fff",
-          border: "1.5px solid #81c784", borderRadius: 8, boxShadow: "0 4px 16px rgba(0,0,0,.18)", fontFamily: "'Jost', sans-serif", fontSize: 13 }}>
-          {!prepWa.fin ? (
-            <>
-              <span>Preparando borradores: <b>{prepWa.hechos + 1} de {prepWa.total}</b> ({prepWa.nombre})…</span>
-              <button className="btn-outline" style={{ fontSize: 11, color: "#888", borderColor: "#ccc" }}
-                onClick={() => { pararWaRef.current = true; }}>Parar</button>
-            </>
-          ) : (
-            <>
-              <span>✅ Listo: <b>{prepWa.hechos}</b> borrador{prepWa.hechos !== 1 ? "es" : ""} en WhatsApp. Ve a WhatsApp y envíalos. Si falta alguno, usa "Uno a uno".</span>
-              <button className="btn-outline" style={{ fontSize: 11, color: "#888", borderColor: "#ccc" }}
-                onClick={() => setPrepWa(null)}>Cerrar</button>
-            </>
-          )}
-        </div>
-      )}
 
       {toast && <div className={`toast toast-${toast.tipo}`}>{toast.msg}</div>}
     </div>
