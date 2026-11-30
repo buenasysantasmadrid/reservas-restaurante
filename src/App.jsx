@@ -422,20 +422,24 @@ export default function App() {
   const [modalWaTodos, setModalWaTodos] = useState(null); // { fecha } o null
   // "WhatsApp a todos": de uno en uno, un clic por reserva (el navegador no
   // deja abrir la app de WhatsApp muchas veces seguidas sin clic).
-  const [colaWa, setColaWa] = useState(null); // { lista, i } o null
+  const [colaWa, setColaWa] = useState(null); // { lista, i, manual } o null
+  // 30/11/2026 (Luciana): elegir entre que el ayudante los abra solos o ir uno a uno a mano.
+  const [waManual, setWaManual] = useState(() => { try { return localStorage.getItem("waManual") === "1"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("waManual", waManual ? "1" : "0"); } catch {} }, [waManual]);
   // 30/11/2026: el programa del escritorio "WhatsApp borradores" (RESERVAS/whatsapp-borradores)
   // pulsa F9 por ti: la tecla vale como un clic en "Siguiente" (el navegador solo deja abrir
   // WhatsApp con una tecla o clic de verdad). Mira el título de la pestaña para saber cuántos quedan.
   const colaWaRef = useRef(null); colaWaRef.current = colaWa;
   const avanzarWaRef = useRef(null);
   useEffect(() => {
-    const onKey = e => { if (e.key === "F9" && colaWaRef.current && avanzarWaRef.current) { e.preventDefault(); avanzarWaRef.current(); } };
+    const onKey = e => { if (e.key === "F9" && colaWaRef.current && !colaWaRef.current.manual && avanzarWaRef.current) { e.preventDefault(); avanzarWaRef.current(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => {
     const base = "Reservas · Buenas y Santas";
-    document.title = colaWa && colaWa.i < colaWa.lista.length ? `WA-PENDIENTE ${colaWa.i + 1} de ${colaWa.lista.length} · ${base}` : base;
+    // A mano: sin WA-PENDIENTE en el título, así el ayudante no pulsa nada.
+    document.title = colaWa && !colaWa.manual && colaWa.i < colaWa.lista.length ? `WA-PENDIENTE ${colaWa.i + 1} de ${colaWa.lista.length} · ${base}` : base;
   }, [colaWa]);
   // Pregunta 2 o 3 mesas al asignar reserva de 6 pax en drag&drop
   const [pregunta6pax, setPregunta6pax] = useState(null); // { reservaId, mesaDestino }
@@ -5494,7 +5498,7 @@ Buenas y Santas`;
         const enviarATurno = (lista) => {
           if (lista.length === 0) { showToast("No hay reservas con teléfono en ese turno", "error"); return; }
           enviarWhatsApp(lista[0], "confirmar");
-          if (lista.length > 1) setColaWa({ lista, i: 1 });
+          if (lista.length > 1) setColaWa({ lista, i: 1, manual: waManual });
           setModalWaTodos(null);
         };
         return (
@@ -5507,6 +5511,19 @@ Buenas y Santas`;
               <p style={{ fontFamily: "'Jost', sans-serif", fontSize: 13, color: "#4a7a4a", marginBottom: 28 }}>
                 ¿A qué turno quieres enviar la reconfirmación?
               </p>
+              {!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) && (
+                <div style={{ display: "flex", gap: 6, marginBottom: 16 }}>
+                  {[[false, "Que se abran solos"], [true, "Uno a uno, a mano"]].map(([m, txt]) => (
+                    <button key={txt} onClick={() => setWaManual(m)}
+                      style={{ flex: 1, padding: "8px 6px", fontFamily: "'Jost', sans-serif", fontSize: 12, cursor: "pointer", borderRadius: 6,
+                        fontWeight: waManual === m ? 600 : 400,
+                        background: waManual === m ? "#2e7d32" : "#fff", color: waManual === m ? "#fff" : "#4a7a4a",
+                        border: waManual === m ? "1.5px solid #2e7d32" : "1.5px solid #c8e6c9" }}>
+                      {txt}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <button
                   onClick={() => enviarATurno(reservasMediodia)}
@@ -5521,11 +5538,8 @@ Buenas y Santas`;
               </div>
               <button className="btn-outline" style={{ marginTop: 18, width: "100%", fontSize: 11, color: "#888", borderColor: "#ccc" }}
                 onClick={() => setModalWaTodos(null)}>Cancelar</button>
-              {!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) && (
-                <a href="./whatsapp/instalar-whatsapp-borradores.bat" download style={{ display: "block", marginTop: 14, fontFamily: "'Jost', sans-serif", fontSize: 11, color: "#4a7a4a" }}>
-                  ¿Que se abran todos solos? Instalar el ayudante en este ordenador (una sola vez)
-                </a>
-              )}
+{/* 30/11/2026: el ayudante ya está instalado; ya no se ofrece instalarlo aquí
+                  (el instalador sigue en public/whatsapp por si hace falta en otro ordenador). */}
             </div>
           </div>
         );
@@ -5536,7 +5550,7 @@ Buenas y Santas`;
         const r = colaWa.lista[colaWa.i];
         const siguiente = () => {
           enviarWhatsApp(r, "confirmar");
-          setColaWa(colaWa.i + 1 < colaWa.lista.length ? { lista: colaWa.lista, i: colaWa.i + 1 } : null);
+          setColaWa(colaWa.i + 1 < colaWa.lista.length ? { ...colaWa, i: colaWa.i + 1 } : null);
         };
         avanzarWaRef.current = siguiente;
         return (
