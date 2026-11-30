@@ -423,6 +423,20 @@ export default function App() {
   // "WhatsApp a todos": de uno en uno, un clic por reserva (el navegador no
   // deja abrir la app de WhatsApp muchas veces seguidas sin clic).
   const [colaWa, setColaWa] = useState(null); // { lista, i } o null
+  // 30/11/2026: el programa del escritorio "WhatsApp borradores" (RESERVAS/whatsapp-borradores)
+  // pulsa F9 por ti: la tecla vale como un clic en "Siguiente" (el navegador solo deja abrir
+  // WhatsApp con una tecla o clic de verdad). Mira el título de la pestaña para saber cuántos quedan.
+  const colaWaRef = useRef(null); colaWaRef.current = colaWa;
+  const avanzarWaRef = useRef(null);
+  useEffect(() => {
+    const onKey = e => { if (e.key === "F9" && colaWaRef.current && avanzarWaRef.current) { e.preventDefault(); avanzarWaRef.current(); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
+    const base = "Reservas · Buenas y Santas";
+    document.title = colaWa && colaWa.i < colaWa.lista.length ? `WA-PENDIENTE ${colaWa.i + 1} de ${colaWa.lista.length} · ${base}` : base;
+  }, [colaWa]);
   // Pregunta 2 o 3 mesas al asignar reserva de 6 pax en drag&drop
   const [pregunta6pax, setPregunta6pax] = useState(null); // { reservaId, mesaDestino }
   // Misma pregunta pero al arrastrar una reserva de 6 pax desde el panel lateral del Plano
@@ -1226,12 +1240,13 @@ const moverDuplicadasAPasadas = (duplicadas) => {
         const fechaHoraReserva = new Date(`${form.fecha}T${String(hR).padStart(2,"0")}:${String(mR).padStart(2,"0")}:00`);
         const diffMs = fechaHoraReserva - ahora;
         const diffHoras = diffMs / (1000 * 60 * 60);
-        return diffHoras > 6 ? "tomada" : "confirmada";
+        return diffHoras > 2 ? "tomada" : "confirmada"; // 30/11/2026 (Luciana): 2 horas (antes 6)
       }
       return "tomada";
     };
 
     let toastMsg;
+    let sinWA = false; // nueva con menos de 2 h: queda confirmada y no se manda WhatsApp
     if (reservaEditando) {
       const original = reservas.find(r => r.id === reservaEditando);
       const cambioHora = original && original.hora !== form.hora;
@@ -1297,6 +1312,7 @@ const moverDuplicadasAPasadas = (duplicadas) => {
     } else {
       const estadoAuto = calcularEstadoAuto();
       const nuevoId = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+      sinWA = estadoAuto === "confirmada";
       const nuevaReserva = { ...form, estado: estadoAuto, mesa: form.mesas.join("+"), id: nuevoId, cuando };
       await fbSetReserva(nuevaReserva);
 
@@ -1352,10 +1368,10 @@ const moverDuplicadasAPasadas = (duplicadas) => {
       }
       toastMsg = "Reserva creada ✓";
     }
-    showToast(toastMsg);
+    showToast(sendWA && sinWA ? toastMsg + " · faltan menos de 2 h: confirmada, sin WhatsApp" : toastMsg);
     setConfirmarWA(false);
     setModalAbierto(false);
-    if (sendWA && form.telefono) setTimeout(() => enviarWhatsApp(form, "nueva"), 1500);
+    if (sendWA && !sinWA && form.telefono) setTimeout(() => enviarWhatsApp(form, "nueva"), 1500);
     if (pendingPegar) {
       setTextoPegado("");
       setDatosInterpretados(null);
@@ -5517,6 +5533,7 @@ Buenas y Santas`;
           enviarWhatsApp(r, "confirmar");
           setColaWa(colaWa.i + 1 < colaWa.lista.length ? { lista: colaWa.lista, i: colaWa.i + 1 } : null);
         };
+        avanzarWaRef.current = siguiente;
         return (
           <div style={{ position: "fixed", left: "50%", bottom: 24, transform: "translateX(-50%)", zIndex: 80,
             display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "#fff",
