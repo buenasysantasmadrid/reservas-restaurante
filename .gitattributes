@@ -1,0 +1,2 @@
+public/whatsapp/*.bat text eol=crlf
+public/whatsapp/*.ps1 text eol=crlf

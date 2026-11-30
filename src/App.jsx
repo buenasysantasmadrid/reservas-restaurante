@@ -5521,6 +5521,11 @@ Buenas y Santas`;
               </div>
               <button className="btn-outline" style={{ marginTop: 18, width: "100%", fontSize: 11, color: "#888", borderColor: "#ccc" }}
                 onClick={() => setModalWaTodos(null)}>Cancelar</button>
+              {!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) && (
+                <a href="./whatsapp/instalar-whatsapp-borradores.bat" download style={{ display: "block", marginTop: 14, fontFamily: "'Jost', sans-serif", fontSize: 11, color: "#4a7a4a" }}>
+                  ¿Que se abran todos solos? Instalar el ayudante en este ordenador (una sola vez)
+                </a>
+              )}
             </div>
           </div>
         );
