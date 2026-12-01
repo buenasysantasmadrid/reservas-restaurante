@@ -1244,14 +1244,15 @@ const moverDuplicadasAPasadas = (duplicadas) => {
         const fechaHoraReserva = new Date(`${form.fecha}T${String(hR).padStart(2,"0")}:${String(mR).padStart(2,"0")}:00`);
         const diffMs = fechaHoraReserva - ahora;
         const diffHoras = diffMs / (1000 * 60 * 60);
-        return diffHoras > 2 ? "tomada" : "confirmada"; // 30/11/2026 (Luciana): 2 horas (antes 6)
+        return diffHoras > 3 ? "tomada" : "confirmada"; // 01/12/2026 (Luciana): 3 horas (antes 6, luego 2)
       }
       return "tomada";
     };
 
     let toastMsg;
-    // nueva con menos de 2 h: queda confirmada y no se manda WhatsApp
-    const sinWA = !reservaEditando && calcularEstadoAuto() === "confirmada";
+    // 01/12/2026 (Luciana): al tomar una reserva nueva SIEMPRE se manda el WhatsApp, aunque falten
+    // menos de 3 h y quede confirmada. Solo el WhatsApp a todos se salta las confirmadas.
+    const sinWA = false;
     // 01/12/2026: WhatsApp se abre YA, en el mismo clic. Si se abre después de guardar
     // (espera a la base de datos + 1,5 s), el navegador lo bloquea por no venir de un clic.
     // En iPhone no: allí WhatsApp sale de la página y la reserva no llegaría a guardarse.
@@ -1378,7 +1379,7 @@ const moverDuplicadasAPasadas = (duplicadas) => {
       }
       toastMsg = "Reserva creada ✓";
     }
-    showToast(sendWA && sinWA ? toastMsg + " · faltan menos de 2 h: confirmada, sin WhatsApp" : toastMsg);
+    showToast(toastMsg);
     setConfirmarWA(false);
     setModalAbierto(false);
     if (sendWA && !sinWA && formWA.telefono && waEnIphone) setTimeout(() => enviarWhatsApp(formWA, "nueva"), 1500);
