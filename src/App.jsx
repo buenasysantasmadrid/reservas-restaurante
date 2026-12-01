@@ -1250,7 +1250,14 @@ const moverDuplicadasAPasadas = (duplicadas) => {
     };
 
     let toastMsg;
-    let sinWA = false; // nueva con menos de 2 h: queda confirmada y no se manda WhatsApp
+    // nueva con menos de 2 h: queda confirmada y no se manda WhatsApp
+    const sinWA = !reservaEditando && calcularEstadoAuto() === "confirmada";
+    // 01/12/2026: WhatsApp se abre YA, en el mismo clic. Si se abre después de guardar
+    // (espera a la base de datos + 1,5 s), el navegador lo bloquea por no venir de un clic.
+    // En iPhone no: allí WhatsApp sale de la página y la reserva no llegaría a guardarse.
+    const waEnIphone = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const formWA = form;
+    if (sendWA && !sinWA && form.telefono && !waEnIphone) enviarWhatsApp(formWA, "nueva");
     if (reservaEditando) {
       const original = reservas.find(r => r.id === reservaEditando);
       const cambioHora = original && original.hora !== form.hora;
@@ -1316,7 +1323,6 @@ const moverDuplicadasAPasadas = (duplicadas) => {
     } else {
       const estadoAuto = calcularEstadoAuto();
       const nuevoId = Date.now() * 1000 + Math.floor(Math.random() * 1000);
-      sinWA = estadoAuto === "confirmada";
       const nuevaReserva = { ...form, estado: estadoAuto, mesa: form.mesas.join("+"), id: nuevoId, cuando };
       await fbSetReserva(nuevaReserva);
 
@@ -1375,7 +1381,7 @@ const moverDuplicadasAPasadas = (duplicadas) => {
     showToast(sendWA && sinWA ? toastMsg + " · faltan menos de 2 h: confirmada, sin WhatsApp" : toastMsg);
     setConfirmarWA(false);
     setModalAbierto(false);
-    if (sendWA && !sinWA && form.telefono) setTimeout(() => enviarWhatsApp(form, "nueva"), 1500);
+    if (sendWA && !sinWA && formWA.telefono && waEnIphone) setTimeout(() => enviarWhatsApp(formWA, "nueva"), 1500);
     if (pendingPegar) {
       setTextoPegado("");
       setDatosInterpretados(null);
