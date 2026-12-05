@@ -5,6 +5,11 @@
     <link rel="icon" type="image/jpeg" href="/src/logo_buenasysantas.jpg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Reservas · Buenas y Santas</title>
+    <!-- Sin flechitas arriba/abajo en las casillas de números (05/12/2026, Luciana) -->
+    <style>
+      input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+      input[type=number]{-moz-appearance:textfield;appearance:textfield;}
+    </style>
   </head>
   <body>
     <div id="root"></div>
