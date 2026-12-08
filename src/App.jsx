@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import logoImg from "./logo_buenasysantas.jpg";
+import { useTurnosWeb, TurnosWebVista, AvisoPocasMesas } from "./TurnosWeb.jsx";
 import { initializeApp } from "firebase/app";
 import { getFirestore, collection, doc, onSnapshot, setDoc, deleteDoc, writeBatch, getDocs } from "firebase/firestore";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "firebase/auth";
@@ -351,6 +352,7 @@ export default function App() {
 
   const [vista, setVista] = useState("plano");
   const [reservas, setReservas] = useState([]);
+  const turnosWeb = useTurnosWeb(db); // pestaña Turnos web y aviso de pocas mesas (TurnosWeb.jsx)
   const [clientesArchivados, setClientesArchivados] = useState([]);
   const [fbCargando, setFbCargando] = useState(true);
   const [usuario, setUsuario] = useState(undefined); // undefined=cargando, null=no logado, obj=logado
@@ -2508,6 +2510,7 @@ Buenas y Santas`;
         <nav className="desktop-nav" style={{ display: "flex", gap: 4 }}>
           <button className={`nav-btn ${vista === "reservas" ? "active" : ""}`} onClick={() => navegarConGuardia(() => setVista("reservas"))}>Reservas</button>
           <button className={`nav-btn ${vista === "plano" ? "active" : ""}`} onClick={() => navegarConGuardia(() => setVista("plano"))}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{display:"inline",verticalAlign:"middle",marginRight:4}}><rect x="3" y="9" width="18" height="3" rx="1"/><line x1="5" y1="12" x2="5" y2="19"/><line x1="19" y1="12" x2="19" y2="19"/><line x1="3" y1="19" x2="21" y2="19"/></svg> Plano</button>
+          <button className={`nav-btn ${vista === "turnosweb" ? "active" : ""}`} onClick={() => navegarConGuardia(() => setVista("turnosweb"))}>Turnos web</button>
           <button className="nav-btn" onClick={abrirNueva}>+ Nueva</button>
           <button className={`nav-btn ${vista === "pegar" || vista === "sheet" ? "active" : ""}`} onClick={() => navegarConGuardia(() => setVista("sheet"))}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style={{display:"inline",verticalAlign:"middle",marginRight:5}}><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
@@ -2526,6 +2529,7 @@ Buenas y Santas`;
         <nav className="mobile-nav-drawer">
           <button className={`nav-btn ${vista === "reservas" ? "active" : ""}`} onClick={() => { navegarConGuardia(() => { setVista("reservas"); setMenuOpen(false); }); }}>Reservas</button>
           <button className={`nav-btn ${vista === "plano" ? "active" : ""}`} onClick={() => { navegarConGuardia(() => { setVista("plano"); setMenuOpen(false); }); }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{display:"inline",verticalAlign:"middle",marginRight:4}}><rect x="3" y="9" width="18" height="3" rx="1"/><line x1="5" y1="12" x2="5" y2="19"/><line x1="19" y1="12" x2="19" y2="19"/><line x1="3" y1="19" x2="21" y2="19"/></svg> Plano</button>
+          <button className={`nav-btn ${vista === "turnosweb" ? "active" : ""}`} onClick={() => { navegarConGuardia(() => { setVista("turnosweb"); setMenuOpen(false); }); }}>Turnos web</button>
           <button className="nav-btn" onClick={() => { abrirNueva(); setMenuOpen(false); }}>+ Nueva reserva</button>
           <button className={`nav-btn ${vista === "pegar" || vista === "sheet" ? "active" : ""}`} onClick={() => { navegarConGuardia(() => { setVista("sheet"); setMenuOpen(false); }); }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style={{display:"inline",verticalAlign:"middle",marginRight:5}}><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
@@ -2533,6 +2537,9 @@ Buenas y Santas`;
           </button>
         </nav>
       )}
+
+      {/* ── AVISO: quedan pocas mesas en un turno de la web (TurnosWeb.jsx) ── */}
+      {!fbCargando && <AvisoPocasMesas db={db} reservas={reservas} getTurno={getTurno} mesasParaPax={mesasParaPax} tw={turnosWeb} mostrarToast={showToast} />}
 
       {/* ── AVISO: reservas nuevas de la web sin importar ── */}
       {pendientesWeb > 0 && (
@@ -2550,6 +2557,11 @@ Buenas y Santas`;
       )}
 
       <main className="main-pad" style={{ padding: "40px", maxWidth: 1360, margin: "0 auto", position: "relative", zIndex: 1 }}>
+
+        {/* ── TURNOS WEB (TurnosWeb.jsx) ── */}
+        {vista === "turnosweb" && (
+          <TurnosWebVista db={db} reservas={reservas} getTurno={getTurno} mesasParaPax={mesasParaPax} tw={turnosWeb} mostrarToast={showToast} />
+        )}
 
         {/* ── PANEL ── */}
         {vista === "panel" && (
