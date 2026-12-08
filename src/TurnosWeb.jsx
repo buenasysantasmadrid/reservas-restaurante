@@ -13,8 +13,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { collection, doc, onSnapshot, setDoc } from "firebase/firestore";
 
-export const MESAS_POR_TURNO = 14;
-export const AVISO_POCAS_MESAS = 3;
+// Valores de partida: se cambian con la ruedita ⚙ (Firestore ajustesReservas/turnosWeb)
+export const AJUSTES_INICIALES = { mesasPorTurno: 14, avisoMesas: 3, telegram: true };
 const SUPABASE_URL = "https://tlfyjbwqcolwiwvvrrze.supabase.co";
 const SUPABASE_KEY = "sb_publishable_08GcJ_BFM1rqQbA0pbpYuQ_a3daf8Hj";
 const TURNOS = ["t1", "t2", "noche"];
@@ -52,6 +52,7 @@ export function useTurnosWeb(db) {
   const [cierres, setCierres] = useState([]);   // [{fecha, hora}]
   const [docs, setDocs] = useState({});         // id -> doc
   const [error, setError] = useState("");
+  const [ajustes, setAjustes] = useState(AJUSTES_INICIALES);
 
   const recargarSupabase = async () => {
     try {
@@ -76,14 +77,18 @@ export function useTurnosWeb(db) {
       snap.forEach((x) => { d[x.id] = x.data(); });
       setDocs(d);
     }, () => setError("No se pudo leer lo guardado de Turnos web."));
-    return () => { clearInterval(iv); unsub(); };
+    const unsubAj = onSnapshot(doc(db, "ajustesReservas", "turnosWeb"), (x) => {
+      setAjustes({ ...AJUSTES_INICIALES, ...(x.exists() ? x.data() : {}) });
+    }, () => {});
+    return () => { clearInterval(iv); unsub(); unsubAj(); };
   }, [db]);
 
-  return { horasWeb, cierres, docs, error, setCierres, recargarSupabase };
+  const guardarAjustes = (nuevos) => setDoc(doc(db, "ajustesReservas", "turnosWeb"), { ...nuevos, cuando: new Date().toISOString() }, { merge: true });
+  return { horasWeb, cierres, docs, error, setCierres, recargarSupabase, ajustes, guardarAjustes };
 }
 
 // Estado de un turno un día
-export function estadoTurno({ fecha, turno, reservas, horasWeb, cierres, docs, getTurno, mesasParaPax }) {
+export function estadoTurno({ fecha, turno, reservas, horasWeb, cierres, docs, getTurno, mesasParaPax, mesasPorTurno }) {
   const wd = deISO(fecha).getDay();
   const d = docs[`${fecha}_${turno}`] || {};
   const extras = (d.extras || []).filter((h) => getTurno(h) === turno);
@@ -92,7 +97,7 @@ export function estadoTurno({ fecha, turno, reservas, horasWeb, cierres, docs, g
   const ocupadas = reservas
     .filter((r) => r.fecha === fecha && r.estado !== "cancelada" && getTurno(r.hora) === turno)
     .reduce((s, r) => s + mesasParaPax(r.personas || 1, r.repartoMesas), 0);
-  const libres = Math.max(0, MESAS_POR_TURNO - ocupadas);
+  const libres = Math.max(0, (mesasPorTurno || AJUSTES_INICIALES.mesasPorTurno) - ocupadas);
   const limite = d.modo === "limite" && typeof d.tope === "number";
   const ofrece = limite ? Math.max(0, Math.min(libres, d.tope - ocupadas)) : libres;
   const cerrado = horas.length > 0 && cerradas.length === horas.length;
@@ -175,15 +180,16 @@ function Stepper({ valor, min, max, onCambiar, texto, deshabilitado }) {
   );
 }
 
-// ── Pestaña "Turnos web" ────────────────────────────────────────────────────
+// ── Pestaña "Cerrar reservas" (antes "Turnos web") ────────────────────────────────────────────────────
 export function TurnosWebVista({ db, reservas, getTurno, mesasParaPax, tw, mostrarToast }) {
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const [mes, setMes] = useState(() => new Date(hoy.getFullYear(), hoy.getMonth(), 1));
   const [sel, setSel] = useState(iso(hoy));
   const [ocupado, setOcupado] = useState(false);
   const [horaExtra, setHoraExtra] = useState("");
+  const [verAjustes, setVerAjustes] = useState(false);
   const acc = useMemo(() => accionesTurnosWeb(db, tw), [db, tw]);
-  const est = (fecha, turno) => estadoTurno({ fecha, turno, reservas, horasWeb: tw.horasWeb, cierres: tw.cierres, docs: tw.docs, getTurno, mesasParaPax });
+  const est = (fecha, turno) => estadoTurno({ fecha, turno, reservas, horasWeb: tw.horasWeb, cierres: tw.cierres, docs: tw.docs, getTurno, mesasParaPax, mesasPorTurno: tw.ajustes.mesasPorTurno });
 
   const hacer = async (f, ok) => {
     setOcupado(true);
@@ -207,7 +213,11 @@ export function TurnosWebVista({ db, reservas, getTurno, mesasParaPax, tw, mostr
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 20 }}>
         <div>
           <p style={{ fontFamily: "'Jost', sans-serif", fontSize: 11, letterSpacing: 3, color: C.suave, textTransform: "uppercase", marginBottom: 6 }}>Lo que ofrece la web de reservas</p>
-          <h1 className="page-title" style={{ fontFamily: "'Playfair Display', serif", fontSize: 38, fontWeight: 700, color: C.verdeOsc, margin: 0 }}>Turnos web</h1>
+          <h1 className="page-title" style={{ fontFamily: "'Playfair Display', serif", fontSize: 38, fontWeight: 700, color: C.verdeOsc, margin: 0, display: "flex", alignItems: "center", gap: 12 }}>
+            Cerrar reservas
+            <button type="button" onClick={() => setVerAjustes(true)} title="Configurar" aria-label="Configurar"
+              style={{ border: `1px solid ${C.linea}`, background: "#fff", borderRadius: "50%", width: 40, height: 40, fontSize: 21, cursor: "pointer", color: C.verde, lineHeight: 1 }}>⚙</button>
+          </h1>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, fontFamily: "'Jost', sans-serif", fontWeight: 600 }}>
           <button type="button" className="btn-outline" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() - 1, 1))} aria-label="Mes anterior">‹</button>
@@ -219,7 +229,7 @@ export function TurnosWebVista({ db, reservas, getTurno, mesasParaPax, tw, mostr
         <span style={{ color: C.ab, fontWeight: 600 }}>● Abierto (mesas libres)</span>
         <span style={{ color: C.po, fontWeight: 600 }}>● Pocas mesas</span>
         <span style={{ color: C.ce, fontWeight: 600 }}>● Cerrado o completo</span>
-        <span>{MESAS_POR_TURNO} mesas por turno · 1 mesa = hasta 3 personas, 2 = 6, 3 = 8</span>
+        <span>{tw.ajustes.mesasPorTurno} mesas por turno · 1 mesa = hasta 3 personas, 2 = 6, 3 = 8</span>
       </p>
       {tw.error && <p style={{ color: C.ce, fontFamily: "'Jost', sans-serif", fontWeight: 600 }}>{tw.error}</p>}
 
@@ -255,7 +265,7 @@ export function TurnosWebVista({ db, reservas, getTurno, mesasParaPax, tw, mostr
           <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, color: C.verdeOsc, margin: 0, textTransform: "capitalize" }}>{nombreDia(sel)}</h3>
           {!turnosSel.length && <p style={{ fontFamily: "'Jost', sans-serif", color: C.suave, margin: 0 }}>Este día la web no ofrece turnos.</p>}
           {turnosSel.map((e) => {
-            const pct = Math.min(100, (e.ocupadas / MESAS_POR_TURNO) * 100);
+            const pct = Math.min(100, (e.ocupadas / tw.ajustes.mesasPorTurno) * 100);
             return (
               <div key={e.turno} style={{ background: "#fff", border: `1px solid ${C.linea}`, borderRadius: 10, padding: 12, display: "grid", gap: 8, fontFamily: "'Jost', sans-serif" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6 }}>
@@ -263,15 +273,15 @@ export function TurnosWebVista({ db, reservas, getTurno, mesasParaPax, tw, mostr
                   <span style={{ fontSize: 12, color: C.suave }}>{e.horas.join(" · ")}</span>
                 </div>
                 <div style={{ display: "grid", gap: 4 }}>
-                  <div style={{ height: 8, borderRadius: 99, background: C.hueco, overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: e.libres <= AVISO_POCAS_MESAS ? C.po : C.verde }} /></div>
-                  <span style={{ fontSize: 12, color: C.suave }}>{e.ocupadas} mesas ocupadas · <b style={{ color: C.texto }}>{e.libres} libres</b> de {MESAS_POR_TURNO}</span>
+                  <div style={{ height: 8, borderRadius: 99, background: C.hueco, overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: e.libres <= tw.ajustes.avisoMesas ? C.po : C.verde }} /></div>
+                  <span style={{ fontSize: 12, color: C.suave }}>{e.ocupadas} mesas ocupadas · <b style={{ color: C.texto }}>{e.libres} libres</b> de {tw.ajustes.mesasPorTurno}</span>
                 </div>
                 <Seg valor={e.est} deshabilitado={ocupado} onElegir={(k) => hacer(() =>
-                  k === "ab" ? acc.abierto(e) : k === "ce" ? acc.cerrar(e) : acc.pocas(e, Math.min(e.libres, AVISO_POCAS_MESAS)),
+                  k === "ab" ? acc.abierto(e) : k === "ce" ? acc.cerrar(e) : acc.pocas(e, Math.min(e.libres, tw.ajustes.avisoMesas)),
                   k === "ce" ? "Cerrado en la web ✓" : "Guardado ✓")} />
                 {e.est === "po" && <Stepper valor={e.ofrece} min={1} max={Math.max(1, e.libres)} deshabilitado={ocupado} texto="Ofrecer en la web" onCambiar={(n) => hacer(() => acc.pocas(e, n))} />}
                 {e.est === "co" && <span style={{ fontSize: 13, fontWeight: 600, color: C.ce }}>Completo: no quedan mesas. Ya no sale en la web.</span>}
-                {e.est === "ab" && e.libres > 0 && e.libres <= AVISO_POCAS_MESAS && <span style={{ fontSize: 12, fontWeight: 600, color: C.po }}>Quedan pocas: la web las ofrece hasta llenarse.</span>}
+                {e.est === "ab" && e.libres > 0 && e.libres <= tw.ajustes.avisoMesas && <span style={{ fontSize: 12, fontWeight: 600, color: C.po }}>Quedan pocas: la web las ofrece hasta llenarse.</span>}
               </div>
             );
           })}
@@ -298,7 +308,58 @@ export function TurnosWebVista({ db, reservas, getTurno, mesasParaPax, tw, mostr
           </div>
         </aside>
       </div>
+      {verAjustes && <Ajustes tw={tw} cerrar={() => setVerAjustes(false)} mostrarToast={mostrarToast} />}
       <style>{`@media (max-width: 900px){ .turnosweb-grid{ grid-template-columns: 1fr !important; } .turnosweb-grid aside{ position: static !important; } }`}</style>
+    </div>
+  );
+}
+
+// ── Ruedita ⚙: mesas por turno, cuándo avisar y Telegram ────────────────────
+function Ajustes({ tw, cerrar, mostrarToast }) {
+  const [v, setV] = useState({ ...tw.ajustes });
+  const [guardando, setGuardando] = useState(false);
+  const fila = { display: "grid", gap: 6, padding: "12px 0", borderBottom: `1px solid ${C.linea}` };
+  const num = { width: 80, fontSize: 18, fontWeight: 600, padding: "6px 10px", border: `1.5px solid ${C.linea}`, borderRadius: 6, fontFamily: "'Jost', sans-serif" };
+  const ayuda = { fontSize: 12, color: C.suave };
+  const guardar = async () => {
+    const m = Math.max(1, Math.min(40, Number(v.mesasPorTurno) || 14)), a = Math.max(1, Math.min(m, Number(v.avisoMesas) || 3));
+    setGuardando(true);
+    try { await tw.guardarAjustes({ mesasPorTurno: m, avisoMesas: a, telegram: !!v.telegram }); if (mostrarToast) mostrarToast("Configuración guardada ✓"); cerrar(); }
+    catch (e) { if (mostrarToast) mostrarToast("No se pudo guardar. Prueba otra vez.", "error"); }
+    setGuardando(false);
+  };
+  return (
+    <div className="overlay" onClick={(ev) => { if (ev.target === ev.currentTarget) cerrar(); }}>
+      <div className="modal" role="dialog" aria-label="Configurar" style={{ padding: 26, fontFamily: "'Jost', sans-serif" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 24, color: C.verdeOsc, margin: 0 }}>⚙ Configurar</h3>
+          <button type="button" onClick={cerrar} aria-label="Cerrar" style={{ border: "none", background: "none", fontSize: 22, cursor: "pointer", color: C.suave }}>✕</button>
+        </div>
+        <div style={fila}>
+          <b>Mesas por turno</b>
+          <span style={{ display: "flex", alignItems: "center", gap: 8 }}><input type="number" min="1" max="40" value={v.mesasPorTurno} onChange={(e) => setV({ ...v, mesasPorTurno: e.target.value })} style={num} /> mesas</span>
+          <span style={ayuda}>Las que se pueden reservar en cada turno (mediodía 1º, mediodía 2º y noche).</span>
+        </div>
+        <div style={fila}>
+          <b>Avisarme cuando queden</b>
+          <span style={{ display: "flex", alignItems: "center", gap: 8 }}><input type="number" min="1" max="40" value={v.avisoMesas} onChange={(e) => setV({ ...v, avisoMesas: e.target.value })} style={num} /> mesas libres o menos</span>
+          <span style={ayuda}>A partir de ahí sale el aviso aquí y la web pone "últimas mesas".</span>
+        </div>
+        <div style={fila}>
+          <label style={{ display: "flex", alignItems: "center", gap: 10, textTransform: "none", letterSpacing: 0, fontSize: 15, color: C.texto, margin: 0, cursor: "pointer" }}>
+            <input type="checkbox" checked={!!v.telegram} onChange={(e) => setV({ ...v, telegram: e.target.checked })} style={{ width: 20, height: 20, accentColor: C.verde }} />
+            Avisar también por Telegram
+          </label>
+        </div>
+        <div style={{ ...fila, borderBottom: "none" }}>
+          <b>Si nadie contesta el aviso</b>
+          <span style={ayuda}>El turno sigue abierto en la web hasta llenarse.</span>
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+          <button type="button" className="btn-outline" onClick={cerrar}>Cancelar</button>
+          <button type="button" className="btn-gold" disabled={guardando} onClick={guardar}>{guardando ? "Guardando…" : "Guardar"}</button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -320,12 +381,12 @@ export function AvisoPocasMesas({ db, reservas, getTurno, mesasParaPax, tw, most
         if (f === hoy && horaAhora > FIN_TURNO[t]) continue;
         const id = `${f}_${t}`;
         if (descartados.includes(id)) continue;
-        const e = estadoTurno({ fecha: f, turno: t, reservas, horasWeb: tw.horasWeb, cierres: tw.cierres, docs: tw.docs, getTurno, mesasParaPax });
-        if (e.hayWeb && !e.decidido && e.est !== "ce" && e.libres > 0 && e.libres <= AVISO_POCAS_MESAS) return e;
+        const e = estadoTurno({ fecha: f, turno: t, reservas, horasWeb: tw.horasWeb, cierres: tw.cierres, docs: tw.docs, getTurno, mesasParaPax, mesasPorTurno: tw.ajustes.mesasPorTurno });
+        if (e.hayWeb && !e.decidido && e.est !== "ce" && e.libres > 0 && e.libres <= tw.ajustes.avisoMesas) return e;
       }
     }
     return null;
-  }, [reservas, tw.horasWeb, tw.cierres, tw.docs, descartados]);
+  }, [reservas, tw.horasWeb, tw.cierres, tw.docs, tw.ajustes, descartados]);
 
   useEffect(() => { setN(null); }, [pendiente && `${pendiente.fecha}_${pendiente.turno}`]);
   if (!pendiente) return null;
@@ -346,7 +407,7 @@ export function AvisoPocasMesas({ db, reservas, getTurno, mesasParaPax, tw, most
         <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 24, color: C.texto, margin: 0 }}>Quedan pocas mesas</h3>
         <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <span style={{ fontSize: 34, fontWeight: 700, color: C.po, lineHeight: 1 }}>{e.libres}</span>
-          <span>{e.libres === 1 ? "mesa libre" : "mesas libres"} de {MESAS_POR_TURNO}<br /><small style={{ color: C.suave }}>{e.ocupadas} ocupadas · web: {e.horas.join(", ")}</small></span>
+          <span>{e.libres === 1 ? "mesa libre" : "mesas libres"} de {tw.ajustes.mesasPorTurno}<br /><small style={{ color: C.suave }}>{e.ocupadas} ocupadas · web: {e.horas.join(", ")}</small></span>
         </div>
         <b>¿Qué hacemos con la web?</b>
         <div role="button" tabIndex={0} style={boton()} onClick={(ev) => { if (ev.target.closest("[data-paso]") || ocupado) return;
@@ -372,7 +433,7 @@ export function AvisoPocasMesas({ db, reservas, getTurno, mesasParaPax, tw, most
             <small style={{ color: C.suave }}>Las mesas que quedan, para teléfono o para quien llegue sin reserva.</small></span>
         </button>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <small style={{ color: C.suave }}>Si no contestas, sigue abierto hasta llenarse. Se puede cambiar en Turnos web.</small>
+          <small style={{ color: C.suave }}>Si no contestas, sigue abierto hasta llenarse. Se puede cambiar en Cerrar reservas.</small>
           <button type="button" className="btn-outline" onClick={() => setDescartados((d) => [...d, `${e.fecha}_${e.turno}`])}>Más tarde</button>
         </div>
       </div>
