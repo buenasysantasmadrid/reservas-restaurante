@@ -153,13 +153,13 @@ function Seg({ valor, onElegir, deshabilitado }) {
   const ops = [["ab", "Abierto"], ["po", "Pocas mesas"], ["ce", "Cerrado"]];
   const col = { ab: C.ab, po: C.po, ce: C.ce };
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", border: `1px solid ${C.linea}`, borderRadius: 8, overflow: "hidden" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", border: "1px solid #e3e8e3", borderRadius: 8, overflow: "hidden" }}>
       {ops.map(([k, n], i) => {
         const on = valor === k || (valor === "co" && k === "po");
         return (
           <button key={k} type="button" disabled={deshabilitado} onClick={() => onElegir(k)}
-            style={{ border: "none", borderLeft: i ? `1px solid ${C.linea}` : "none", padding: "9px 4px", fontFamily: "'Jost', sans-serif", fontSize: 13, fontWeight: 600, cursor: deshabilitado ? "wait" : "pointer",
-              background: on ? col[k] : "#fff", color: on ? "#fff" : C.suave }}>{n}</button>
+            style={{ border: "none", borderLeft: i ? "1px solid #e3e8e3" : "none", padding: "9px 4px", fontFamily: "'Jost', sans-serif", fontSize: 13, fontWeight: 500, cursor: deshabilitado ? "wait" : "pointer",
+              background: on ? col[k] : "#fff", color: on ? "#fff" : "#6f7a72" }}>{n}</button>
         );
       })}
     </div>
@@ -169,7 +169,7 @@ function Seg({ valor, onElegir, deshabilitado }) {
 function Stepper({ valor, min, max, onCambiar, texto, deshabilitado }) {
   const b = { width: 30, height: 30, borderRadius: "50%", border: `1.5px solid ${C.po}`, background: "#fff", color: C.po, fontSize: 17, lineHeight: 1, cursor: "pointer" };
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, background: C.poBg, color: C.po, borderRadius: 8, padding: "7px 10px", fontFamily: "'Jost', sans-serif", fontSize: 13, fontWeight: 600, flexWrap: "wrap" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, background: C.poBg, color: C.po, borderRadius: 8, padding: "7px 10px", fontFamily: "'Jost', sans-serif", fontSize: 13, fontWeight: 500, flexWrap: "wrap" }}>
       <span style={{ flex: 1 }}>{texto}</span>
       <button type="button" style={b} disabled={deshabilitado || valor <= min} onClick={() => onCambiar(valor - 1)} aria-label="Menos">−</button>
       <span style={{ minWidth: 22, textAlign: "center", fontSize: 19 }}>{valor}</span>
@@ -206,105 +206,135 @@ export function TurnosWebVista({ db, reservas, getTurno, mesasParaPax, tw, mostr
   for (let d = 1; d <= diasMes; d++) celdas.push(new Date(mes.getFullYear(), mes.getMonth(), d));
 
   const turnosSel = TURNOS.map((t) => est(sel, t)).filter((e) => e.hayWeb);
-  const extrasDia = TURNOS.flatMap((t) => (tw.docs[`${sel}_${t}`]?.extras || []).map((h) => ({ h, t })));
+  // Estilo "opción A" (08/12/2026, Luciana): fondo blanco, letra normal, color solo en lo que hay que mirar
+  const G = { tinta: "#26302a", gris: "#6f7a72", gris2: "#9aa39c", linea: "#e3e8e3", hueco: "#f6f8f6" };
+  const fuente = { fontFamily: "'Jost', sans-serif", fontWeight: 400 };
+  const tarjeta = { background: "#fff", borderRadius: 14, padding: 18, boxShadow: "0 8px 28px rgba(20,50,20,0.10)" };
+  const colorEst = { ab: G.tinta, po: C.po, ce: C.ce, co: C.ce };
+  const libTxt = (e) => (e.est === "ce" ? "cerrado" : e.est === "co" ? "completo" : `${e.ofrece} ${e.ofrece === 1 ? "libre" : "libres"}`);
+  const nombreCorto = { t1: "1º turno", t2: "2º turno", noche: "Noche" };
+  const punto = (c) => <span style={{ display: "inline-block", width: 9, height: 9, borderRadius: "50%", background: c, marginRight: 5, verticalAlign: "middle" }} />;
 
   return (
-    <div>
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 20 }}>
+    <div style={fuente}>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
         <div>
-          <p style={{ fontFamily: "'Jost', sans-serif", fontSize: 11, letterSpacing: 3, color: C.suave, textTransform: "uppercase", marginBottom: 6 }}>Lo que ofrece la web de reservas</p>
+          <p style={{ fontSize: 11, letterSpacing: 3, color: C.suave, textTransform: "uppercase", marginBottom: 6 }}>Lo que ofrece la web de reservas</p>
           <h1 className="page-title" style={{ fontFamily: "'Playfair Display', serif", fontSize: 38, fontWeight: 700, color: C.verdeOsc, margin: 0, display: "flex", alignItems: "center", gap: 12 }}>
             Cerrar reservas
             <button type="button" onClick={() => setVerAjustes(true)} title="Configurar" aria-label="Configurar"
-              style={{ border: `1px solid ${C.linea}`, background: "#fff", borderRadius: "50%", width: 40, height: 40, fontSize: 21, cursor: "pointer", color: C.verde, lineHeight: 1 }}>⚙</button>
+              style={{ border: `1px solid ${G.linea}`, background: "#fff", borderRadius: "50%", width: 40, height: 40, fontSize: 21, cursor: "pointer", color: C.verde, lineHeight: 1 }}>⚙</button>
           </h1>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, fontFamily: "'Jost', sans-serif", fontWeight: 600 }}>
-          <button type="button" className="btn-outline" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() - 1, 1))} aria-label="Mes anterior">‹</button>
-          <span style={{ minWidth: 150, textAlign: "center", textTransform: "capitalize", fontSize: 17 }}>{MESES[mes.getMonth()]} {mes.getFullYear()}</span>
-          <button type="button" className="btn-outline" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() + 1, 1))} aria-label="Mes siguiente">›</button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#fff", borderRadius: 10, padding: "4px 6px", boxShadow: "0 2px 10px rgba(20,50,20,0.08)" }}>
+          <button type="button" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() - 1, 1))} aria-label="Mes anterior"
+            style={{ border: "none", background: "none", fontSize: 20, width: 34, height: 34, cursor: "pointer", color: G.gris }}>‹</button>
+          <span style={{ minWidth: 150, textAlign: "center", textTransform: "capitalize", fontSize: 17, fontWeight: 500, color: G.tinta }}>{MESES[mes.getMonth()]} {mes.getFullYear()}</span>
+          <button type="button" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() + 1, 1))} aria-label="Mes siguiente"
+            style={{ border: "none", background: "none", fontSize: 20, width: 34, height: 34, cursor: "pointer", color: G.gris }}>›</button>
         </div>
       </div>
-      <p style={{ fontFamily: "'Jost', sans-serif", fontSize: 13, color: C.suave, margin: "0 0 16px", display: "flex", gap: 14, flexWrap: "wrap" }}>
-        <span style={{ color: C.ab, fontWeight: 600 }}>● Abierto (mesas libres)</span>
-        <span style={{ color: C.po, fontWeight: 600 }}>● Pocas mesas</span>
-        <span style={{ color: C.ce, fontWeight: 600 }}>● Cerrado o completo</span>
-        <span>{tw.ajustes.mesasPorTurno} mesas por turno · 1 mesa = hasta 3 personas, 2 = 6, 3 = 8</span>
-      </p>
-      {tw.error && <p style={{ color: C.ce, fontFamily: "'Jost', sans-serif", fontWeight: 600 }}>{tw.error}</p>}
+      {tw.error && <p style={{ color: C.ce, fontWeight: 500 }}>{tw.error}</p>}
 
       <div className="turnosweb-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 340px", gap: 20, alignItems: "start" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 6 }}>
-          {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((n) => (
-            <span key={n} style={{ fontFamily: "'Jost', sans-serif", fontSize: 11, letterSpacing: 1.5, textTransform: "uppercase", color: C.suave, textAlign: "center", fontWeight: 600 }}>{n}</span>
-          ))}
-          {celdas.map((d, i) => {
-            if (!d) return <span key={"v" + i} />;
-            const f = iso(d), pas = d < hoy, es = f === sel;
-            const ts = TURNOS.map((t) => est(f, t)).filter((e) => e.hayWeb);
-            const todoCerrado = ts.length > 0 && ts.every((e) => e.est === "ce");
-            return (
-              <button key={f} type="button" disabled={pas} onClick={() => setSel(f)}
-                style={{ minHeight: 92, textAlign: "left", padding: es ? 5 : 6, borderRadius: 8, cursor: pas ? "default" : "pointer", background: pas ? C.hueco : "#fff",
-                  opacity: pas ? 0.5 : 1, border: es ? `2px solid ${C.verde}` : `1px solid ${C.linea}`, boxShadow: es ? `0 0 0 3px ${C.abBg}` : "none",
-                  display: "flex", flexDirection: "column", gap: 3, fontFamily: "'Jost', sans-serif" }}>
-                <span style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 14, color: C.texto }}>
-                  {d.getDate()}{todoCerrado && <small style={{ fontSize: 9, color: C.ce, letterSpacing: 1, textTransform: "uppercase" }}>cerrado</small>}
-                </span>
-                {!pas && ts.map((e) => (
-                  <span key={e.turno} style={{ fontSize: 11.5, fontWeight: 600, borderRadius: 4, padding: "1px 5px", display: "flex", alignItems: "center", gap: 4, ...ESTILO[e.est] }}>
-                    <i style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor", display: "inline-block", flexShrink: 0 }} />{textoCorto(e)}
-                  </span>
-                ))}
-              </button>
-            );
-          })}
+        <div style={tarjeta}>
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13, color: G.gris, marginBottom: 12, alignItems: "center" }}>
+            <span>{punto(G.gris2)}Abierto</span><span>{punto(C.po)}Pocas mesas</span><span>{punto(C.ce)}Cerrado o completo</span><span>{punto(C.ex)}Hora añadida</span>
+            <span>{tw.ajustes.mesasPorTurno} mesas por turno · 1 mesa = hasta 3 personas, 2 = 6, 3 = 8</span>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(104px,1fr))", minWidth: 740, borderTop: `1px solid ${G.linea}`, borderLeft: `1px solid ${G.linea}` }}>
+              {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((n) => (
+                <span key={n} style={{ fontSize: 11, letterSpacing: 1.5, textTransform: "uppercase", color: G.gris, textAlign: "center", padding: "6px 0", fontWeight: 500, background: G.hueco, borderRight: `1px solid ${G.linea}`, borderBottom: `1px solid ${G.linea}` }}>{n}</span>
+              ))}
+              {celdas.map((d, i) => {
+                const borde = { borderRight: `1px solid ${G.linea}`, borderBottom: `1px solid ${G.linea}` };
+                if (!d) return <span key={"v" + i} style={{ ...borde, background: G.hueco }} />;
+                const f = iso(d), pas = d < hoy, es = f === sel, esHoy = f === iso(hoy);
+                const ts = TURNOS.map((t) => est(f, t)).filter((e) => e.hayWeb);
+                const todoCerrado = ts.length > 0 && ts.every((e) => e.est === "ce");
+                const mirar = ts.some((e) => e.est === "po" || e.est === "co");
+                const extras = ts.flatMap((e) => e.extras);
+                return (
+                  <button key={f} type="button" disabled={pas} onClick={() => setSel(f)}
+                    style={{ ...borde, ...fuente, minHeight: 104, textAlign: "left", padding: "7px 8px", cursor: pas ? "default" : "pointer", background: pas ? G.hueco : es ? "#f1f8f1" : "#fff",
+                      boxShadow: es ? `inset 0 0 0 2px ${C.verde}` : "none", display: "flex", flexDirection: "column", gap: 3, color: G.tinta, border: "none", borderRadius: 0,
+                      borderRightStyle: "solid", borderBottomStyle: "solid", borderRightWidth: 1, borderBottomWidth: 1, borderRightColor: G.linea, borderBottomColor: G.linea }}>
+                    <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                      <span style={{ fontSize: 14, fontWeight: 500, color: pas ? G.gris2 : G.tinta, ...(esHoy ? { background: C.verde, color: "#fff", borderRadius: "50%", width: 24, height: 24, display: "inline-flex", alignItems: "center", justifyContent: "center" } : {}) }}>{d.getDate()}</span>
+                      {!pas && todoCerrado && <span style={{ fontSize: 10, letterSpacing: 1, textTransform: "uppercase", fontWeight: 500, background: C.ceBg, color: C.ce, borderRadius: 4, padding: "1px 6px" }}>cerrado</span>}
+                      {!pas && !todoCerrado && mirar && <span style={{ fontSize: 10, letterSpacing: 1, textTransform: "uppercase", fontWeight: 500, background: C.poBg, color: C.po, borderRadius: 4, padding: "1px 6px" }}>mirar</span>}
+                    </span>
+                    {!pas && ts.map((e) => (
+                      <span key={e.turno} style={{ display: "flex", justifyContent: "space-between", gap: 6, width: "100%", fontSize: 12.5, color: e.est === "ab" ? G.gris : colorEst[e.est], textDecoration: e.est === "ce" ? "line-through" : "none" }}>
+                        <span>{nombreCorto[e.turno]}</span>
+                        <span style={{ color: colorEst[e.est], fontWeight: e.est === "po" || e.est === "co" ? 500 : 400 }}>{libTxt(e)}</span>
+                      </span>
+                    ))}
+                    {!pas && extras.map((h) => (
+                      <span key={h} style={{ fontSize: 11.5, color: C.ex, background: C.exBg, borderRadius: 4, padding: "0 6px" }}>+ {h}</span>
+                    ))}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        <aside style={{ border: `1px solid ${C.linea}`, borderRadius: 10, padding: 16, background: C.hueco, display: "grid", gap: 12, position: "sticky", top: 80 }}>
-          <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, color: C.verdeOsc, margin: 0, textTransform: "capitalize" }}>{nombreDia(sel)}</h3>
-          {!turnosSel.length && <p style={{ fontFamily: "'Jost', sans-serif", color: C.suave, margin: 0 }}>Este día la web no ofrece turnos.</p>}
+        <aside style={{ ...tarjeta, display: "grid", gap: 0, position: "sticky", top: 80 }}>
+          <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 600, color: C.verdeOsc, margin: "0 0 6px" }}>
+            {nombreDia(sel).charAt(0).toUpperCase() + nombreDia(sel).slice(1)}
+          </h3>
+          {!turnosSel.length && <p style={{ color: G.gris, margin: "6px 0 12px" }}>Este día la web no ofrece turnos.</p>}
           {turnosSel.map((e) => {
             const pct = Math.min(100, (e.ocupadas / tw.ajustes.mesasPorTurno) * 100);
+            const pocas = e.libres <= tw.ajustes.avisoMesas;
             return (
-              <div key={e.turno} style={{ background: "#fff", border: `1px solid ${C.linea}`, borderRadius: 10, padding: 12, display: "grid", gap: 8, fontFamily: "'Jost', sans-serif" }}>
+              <div key={e.turno} style={{ display: "grid", gap: 8, padding: "14px 0", borderBottom: `1px solid ${G.linea}` }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6 }}>
-                  <b style={{ fontSize: 16, color: C.texto }}>{NOMBRE[e.turno]}</b>
-                  <span style={{ fontSize: 12, color: C.suave }}>{e.horas.join(" · ")}</span>
+                  <span style={{ fontSize: 16, fontWeight: 500, color: G.tinta }}>{NOMBRE[e.turno]}</span>
+                  <span style={{ fontSize: 14, color: colorEst[e.est], fontWeight: e.est === "ab" ? 400 : 500 }}>{libTxt(e)}</span>
+                </div>
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                  {e.horas.map((h) => {
+                    const esExtra = e.extras.includes(h);
+                    return (
+                      <span key={h} style={{ fontSize: 12, borderRadius: 4, padding: esExtra ? "1px 2px 1px 6px" : "1px 6px", display: "inline-flex", alignItems: "center",
+                        border: `1px solid ${esExtra ? C.ex : G.linea}`, color: esExtra ? C.ex : G.gris, background: esExtra ? C.exBg : "#fff" }}>
+                        {h}
+                        {esExtra && <button type="button" disabled={ocupado} aria-label={`Quitar ${h}`} title="Quitar esta hora"
+                          onClick={() => hacer(() => acc.quitarExtra(sel, e.turno, h, tw.docs[`${sel}_${e.turno}`]?.extras), "Hora quitada ✓")}
+                          style={{ border: "none", background: "none", color: C.ex, cursor: "pointer", fontSize: 12, padding: "0 4px" }}>✕</button>}
+                      </span>
+                    );
+                  })}
                 </div>
                 <div style={{ display: "grid", gap: 4 }}>
-                  <div style={{ height: 8, borderRadius: 99, background: C.hueco, overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: e.libres <= tw.ajustes.avisoMesas ? C.po : C.verde }} /></div>
-                  <span style={{ fontSize: 12, color: C.suave }}>{e.ocupadas} mesas ocupadas · <b style={{ color: C.texto }}>{e.libres} libres</b> de {tw.ajustes.mesasPorTurno}</span>
+                  <div style={{ height: 6, borderRadius: 99, background: G.hueco, overflow: "hidden", border: `1px solid ${G.linea}` }}>
+                    <div style={{ width: `${pct}%`, height: "100%", background: pocas ? C.po : G.gris2 }} />
+                  </div>
+                  <span style={{ fontSize: 12.5, color: G.gris }}>{e.ocupadas} ocupadas · {e.libres} libres de {tw.ajustes.mesasPorTurno}</span>
                 </div>
                 <Seg valor={e.est} deshabilitado={ocupado} onElegir={(k) => hacer(() =>
                   k === "ab" ? acc.abierto(e) : k === "ce" ? acc.cerrar(e) : acc.pocas(e, Math.min(e.libres, tw.ajustes.avisoMesas)),
                   k === "ce" ? "Cerrado en la web ✓" : "Guardado ✓")} />
                 {e.est === "po" && <Stepper valor={e.ofrece} min={1} max={Math.max(1, e.libres)} deshabilitado={ocupado} texto="Ofrecer en la web" onCambiar={(n) => hacer(() => acc.pocas(e, n))} />}
-                {e.est === "co" && <span style={{ fontSize: 13, fontWeight: 600, color: C.ce }}>Completo: no quedan mesas. Ya no sale en la web.</span>}
-                {e.est === "ab" && e.libres > 0 && e.libres <= tw.ajustes.avisoMesas && <span style={{ fontSize: 12, fontWeight: 600, color: C.po }}>Quedan pocas: la web las ofrece hasta llenarse.</span>}
+                {e.est === "co" && <span style={{ fontSize: 13, color: C.ce }}>Completo: no quedan mesas. Ya no sale en la web.</span>}
+                {e.est === "ab" && e.libres > 0 && pocas && <span style={{ fontSize: 12.5, color: C.po }}>Quedan pocas: la web las ofrece hasta llenarse.</span>}
               </div>
             );
           })}
-          {extrasDia.length > 0 && (
-            <div style={{ fontFamily: "'Jost', sans-serif", fontSize: 13, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <span style={{ color: C.suave }}>Horas extra este día:</span>
-              {extrasDia.map(({ h, t }) => (
-                <span key={h} style={{ background: C.exBg, color: C.ex, borderRadius: 99, padding: "2px 4px 2px 10px", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  {h}
-                  <button type="button" disabled={ocupado} aria-label={`Quitar ${h}`} onClick={() => hacer(() => acc.quitarExtra(sel, t, h, tw.docs[`${sel}_${t}`]?.extras), "Hora quitada ✓")}
-                    style={{ border: "none", background: "none", color: C.ex, cursor: "pointer", fontSize: 14, padding: "0 4px" }}>✕</button>
-                </span>
-              ))}
+          <div style={{ display: "grid", gap: 6, paddingTop: 14 }}>
+            <span style={{ fontSize: 13, color: G.gris }}>Añadir una hora solo este día</span>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <input type="time" step="900" value={horaExtra} onChange={(ev) => setHoraExtra(ev.target.value)} className="input-field" style={{ width: 120 }} aria-label="Hora para añadir" />
+              <button type="button" disabled={ocupado || !horaExtra} onClick={() => {
+                const t = getTurno(horaExtra);
+                hacer(() => acc.anadirExtra(sel, t, horaExtra, tw.docs[`${sel}_${t}`]?.extras), `Hora ${horaExtra} añadida este día ✓`).then(() => setHoraExtra(""));
+              }} style={{ ...fuente, border: `1px solid ${C.ex}`, color: C.ex, background: C.exBg, borderRadius: 8, padding: "9px 14px", fontWeight: 500, fontSize: 13, cursor: "pointer" }}>
+                + Añadir
+              </button>
             </div>
-          )}
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontFamily: "'Jost', sans-serif" }}>
-            <input type="time" step="900" value={horaExtra} onChange={(ev) => setHoraExtra(ev.target.value)} className="input-field" style={{ width: 120 }} aria-label="Hora del turno extra" />
-            <button type="button" disabled={ocupado || !horaExtra} onClick={() => {
-              const t = getTurno(horaExtra);
-              hacer(() => acc.anadirExtra(sel, t, horaExtra, tw.docs[`${sel}_${t}`]?.extras), `Hora ${horaExtra} añadida este día ✓`).then(() => setHoraExtra(""));
-            }} style={{ border: `1.5px dashed ${C.ex}`, color: C.ex, background: "none", borderRadius: 8, padding: "9px 12px", fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: "'Jost', sans-serif" }}>
-              + Añadir hora solo este día
-            </button>
           </div>
         </aside>
       </div>
