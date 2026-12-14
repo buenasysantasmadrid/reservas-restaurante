@@ -3390,7 +3390,8 @@ Buenas y Santas`;
                   style={{ padding: "7px 10px", fontSize: 13 }}
                 >
                   <option value="">— Seleccionar —</option>
-                  {["YAMILA","LUCIANA","SHENAY","JESSICA","JULIO","JENNIFER","SISTEMA","OTRO"].map(n => (
+                  {/* SISTEMA no se elige a mano: solo lo pone el sistema al confirmar (14/12/2026, Luciana) */}
+                  {["YAMILA","LUCIANA","SHENAY","JESSICA","JULIO","JENNIFER","OTRO", ...(form.tomadaPor === "SISTEMA" ? ["SISTEMA"] : [])].map(n => (
                     <option key={n} value={n}>{n}</option>
                   ))}
                 </select>
