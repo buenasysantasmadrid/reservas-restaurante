@@ -2538,9 +2538,6 @@ Buenas y Santas`;
         </nav>
       )}
 
-      {/* ── AVISO: quedan pocas mesas en un turno de la web (TurnosWeb.jsx) ── */}
-      {!fbCargando && <AvisoPocasMesas db={db} reservas={reservas} getTurno={getTurno} mesasParaPax={mesasParaPax} tw={turnosWeb} mostrarToast={showToast} />}
-
       {/* ── AVISO: reservas nuevas de la web sin importar ── */}
       {pendientesWeb > 0 && (
         <div
@@ -2557,6 +2554,9 @@ Buenas y Santas`;
       )}
 
       <main className="main-pad" style={{ padding: "40px", maxWidth: 1360, margin: "0 auto", position: "relative", zIndex: 1 }}>
+
+        {/* ── AVISO FIJO: quedan pocas mesas en un turno de la web (TurnosWeb.jsx) ── */}
+        {!fbCargando && <AvisoPocasMesas db={db} reservas={reservas} getTurno={getTurno} mesasParaPax={mesasParaPax} tw={turnosWeb} mostrarToast={showToast} />}
 
         {/* ── TURNOS WEB (TurnosWeb.jsx) ── */}
         {vista === "turnosweb" && (

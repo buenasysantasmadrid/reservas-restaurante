@@ -107,47 +107,36 @@ export function estadoTurno({ fecha, turno, reservas, horasWeb, cierres, docs, g
   return { fecha, turno, horas, extras, cerradas, ocupadas, libres, ofrece, est, decidido: !!d.decidido, doc: d, hayWeb: horas.length > 0 };
 }
 
-// Cuántas mesas sugerir (14/12/2026, Luciana): las libres más las que se
-// suelen cancelar en ese turno. Se mira el mismo día de la semana y turno de
-// las 8 semanas anteriores: media de mesas de reservas canceladas, redondeada.
+// Cuántas mesas sugerir (14/12/2026, Luciana): las que quedan libres. Si luego
+// alguien cancela y quedan más libres, el aviso vuelve a salir.
 export const MAX_OFRECER = 16;
-export function sugerirMesas({ fecha, turno, reservas, getTurno, mesasParaPax, libres }) {
-  const base = deISO(fecha);
-  let total = 0, semanas = 0;
-  for (let k = 1; k <= 8; k++) {
-    const f = iso(new Date(base.getFullYear(), base.getMonth(), base.getDate() - 7 * k));
-    const delDia = reservas.filter((r) => r.fecha === f && getTurno(r.hora) === turno);
-    if (!delDia.length) continue;
-    semanas++;
-    total += delDia.filter((r) => r.estado === "cancelada").reduce((s, r) => s + mesasParaPax(r.personas || 1, r.repartoMesas), 0);
-  }
-  const cancelan = semanas ? Math.round(total / semanas) : 0;
-  const n = Math.min(MAX_OFRECER, Math.max(1, libres + cancelan));
-  const porque = cancelan > 0
-    ? `quedan ${libres} libres y estos turnos se suelen cancelar ${cancelan} ${cancelan === 1 ? "mesa" : "mesas"}`
-    : semanas ? `quedan ${libres} libres; estos turnos casi no tienen cancelaciones` : `quedan ${libres} libres`;
-  return { n, cancelan, porque };
+export function sugerirMesas({ libres }) {
+  return { n: Math.max(1, libres), porque: `las ${libres} que quedan libres` };
 }
 
 // Acciones (se usan en la pestaña y en el aviso)
 export function accionesTurnosWeb(db, tw) {
   const guardarDoc = (fecha, turno, cambios) =>
     setDoc(doc(db, "turnosWeb", `${fecha}_${turno}`), { fecha, turno, ...cambios, cuando: new Date().toISOString() }, { merge: true });
+  // Si se contesta el aviso de "empieza el turno", no vuelve a salir ese turno
+  const ini = (e) => (e.esInicio ? { inicioVisto: true } : {});
   const abrirHoras = async (e) => {
     for (const h of e.cerradas) await supa("DELETE", `cierres?fecha=eq.${e.fecha}&hora=eq.${h}`);
     tw.setCierres((cs) => cs.filter((c) => !(c.fecha === e.fecha && e.cerradas.includes(c.hora))));
   };
   return {
-    abierto: async (e) => { await abrirHoras(e); await guardarDoc(e.fecha, e.turno, { modo: "abierto", decidido: true }); },
+    abierto: async (e) => { await abrirHoras(e); await guardarDoc(e.fecha, e.turno, { modo: "abierto", decidido: true, libresAlDecidir: e.libres, ...ini(e) }); },
+    // ✕ del aviso: no cambia nada en la web, solo quita el aviso
+    quitarAviso: async (e) => guardarDoc(e.fecha, e.turno, { decidido: true, libresAlDecidir: e.libres, ...ini(e) }),
     pocas: async (e, n) => {
       if (e.cerradas.length) await abrirHoras(e);
-      await guardarDoc(e.fecha, e.turno, { modo: "limite", tope: e.ocupadas + Math.max(0, n), decidido: true });
+      await guardarDoc(e.fecha, e.turno, { modo: "limite", tope: e.ocupadas + Math.max(0, n), decidido: true, libresAlDecidir: e.libres, ...ini(e) });
     },
     cerrar: async (e) => {
       const faltan = e.horas.filter((h) => !e.cerradas.includes(h));
       for (const h of faltan) await supa("POST", "cierres", { fecha: e.fecha, hora: h });
       tw.setCierres((cs) => [...cs, ...faltan.map((h) => ({ fecha: e.fecha, hora: h }))]);
-      await guardarDoc(e.fecha, e.turno, { decidido: true });
+      await guardarDoc(e.fecha, e.turno, { decidido: true, libresAlDecidir: e.libres, ...ini(e) });
     },
     anadirExtra: async (fecha, turno, hora, extrasActuales) =>
       guardarDoc(fecha, turno, { extras: [...new Set([...(extrasActuales || []), hora])].sort() }),
@@ -199,14 +188,14 @@ function Stepper({ valor, min, max, onCambiar, texto, deshabilitado, libres, sug
       <button type="button" style={b} disabled={deshabilitado || valor >= max} onClick={() => onCambiar(valor + 1)} aria-label="Más">+</button>
       <span>{valor === 1 ? "mesa" : "mesas"}</span>
       <span style={{ width: "100%", fontWeight: 400, fontSize: 12 }}>Grupos de hasta {maxPaxPorMesas(valor)} personas. Bajan solas con cada reserva.</span>
-      {libres !== undefined && valor > libres && <span style={{ width: "100%", fontWeight: 600, fontSize: 12, color: C.ce }}>Son {valor - libres} más de las que quedan libres ({libres}): por si alguien cancela.</span>}
+      {libres !== undefined && valor > libres && <span style={{ width: "100%", fontWeight: 600, fontSize: 12, color: C.ce }}>Son {valor - libres} más de las que quedan libres ({libres}).</span>}
       {sug && sug.n !== valor && (
         <span style={{ width: "100%", fontWeight: 400, fontSize: 12 }}>
           Sugerencia: <b>{sug.n} {sug.n === 1 ? "mesa" : "mesas"}</b> ({sug.porque}).{" "}
           <button type="button" disabled={deshabilitado} onClick={() => onCambiar(sug.n)} style={{ border: `1px solid ${C.po}`, background: "#fff", color: C.po, borderRadius: 6, padding: "1px 8px", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>Usar</button>
         </span>
       )}
-      {sug && sug.n === valor && <span style={{ width: "100%", fontWeight: 400, fontSize: 12 }}>Es lo que sugiero: {sug.porque}.</span>}
+      {sug && sug.n === valor && <span style={{ width: "100%", fontWeight: 400, fontSize: 12 }}>Sugerido: {sug.porque}.</span>}
     </div>
   );
 }
@@ -221,7 +210,7 @@ export function TurnosWebVista({ db, reservas, getTurno, mesasParaPax, tw, mostr
   const [verAjustes, setVerAjustes] = useState(false);
   const acc = useMemo(() => accionesTurnosWeb(db, tw), [db, tw]);
   const est = (fecha, turno) => estadoTurno({ fecha, turno, reservas, horasWeb: tw.horasWeb, cierres: tw.cierres, docs: tw.docs, getTurno, mesasParaPax, mesasPorTurno: tw.ajustes.mesasPorTurno });
-  const sugerir = (e) => sugerirMesas({ fecha: e.fecha, turno: e.turno, reservas, getTurno, mesasParaPax, libres: e.libres });
+  const sugerir = (e) => sugerirMesas({ libres: e.libres });
 
   const hacer = async (f, ok) => {
     setOcupado(true);
@@ -427,82 +416,94 @@ function Ajustes({ tw, cerrar, mostrarToast }) {
 }
 
 // ── Aviso: quedan pocas mesas en un turno y nadie ha decidido ───────────────
-export function AvisoPocasMesas({ db, reservas, getTurno, mesasParaPax, tw, mostrarToast }) {
-  const [descartados, setDescartados] = useState([]);
-  const [n, setN] = useState(null);
+// Aviso FIJO arriba en la app (14/12/2026, Luciana): uno por turno con pocas
+// mesas. No se va solo: queda hasta que se elige qué hacer o se pulsa ✕.
+// Si después alguien cancela y quedan más mesas libres, vuelve a salir.
+export function AvisoPocasMesas({ db, reservas, getTurno, mesasParaPax, tw, mostrarToast, estilo = "costado" }) {
+  const [elegidas, setElegidas] = useState({});
   const [ocupado, setOcupado] = useState(false);
   const acc = useMemo(() => accionesTurnosWeb(db, tw), [db, tw]);
 
-  const pendiente = useMemo(() => {
-    if (!tw.horasWeb.length) return null;
+  const pendientes = useMemo(() => {
+    if (!tw.horasWeb.length) return [];
     const ahora = new Date();
     const hoy = iso(ahora), horaAhora = `${pad(ahora.getHours())}:${pad(ahora.getMinutes())}`;
+    const lista = [];
     for (let i = 0; i <= 60; i++) {
       const f = iso(new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + i));
       for (const t of TURNOS) {
         if (f === hoy && horaAhora > FIN_TURNO[t]) continue;
-        const id = `${f}_${t}`;
-        if (descartados.includes(id)) continue;
         const e = estadoTurno({ fecha: f, turno: t, reservas, horasWeb: tw.horasWeb, cierres: tw.cierres, docs: tw.docs, getTurno, mesasParaPax, mesasPorTurno: tw.ajustes.mesasPorTurno });
-        if (e.hayWeb && !e.decidido && e.est !== "ce" && e.libres > 0 && e.libres <= tw.ajustes.avisoMesas) return e;
+        if (!e.hayWeb || e.est === "ce" || e.libres <= 0) continue;
+        // 1) Empieza el turno (hoy, desde su primera hora) y no se han elegido mesas
+        const empezado = f === hoy && e.horas.length && horaAhora >= e.horas[0];
+        if (empezado && e.doc.modo !== "limite" && !e.doc.inicioVisto) { lista.push({ ...e, esInicio: true }); continue; }
+        // 2) Quedan pocas mesas (3 o menos, se cambia en la ruedita ⚙)
+        if (e.libres > tw.ajustes.avisoMesas) continue;
+        const otraVez = typeof e.doc.libresAlDecidir === "number" && e.libres > e.doc.libresAlDecidir;
+        if (!e.decidido || otraVez) lista.push(e);
       }
     }
-    return null;
-  }, [reservas, tw.horasWeb, tw.cierres, tw.docs, tw.ajustes, descartados]);
+    return lista;
+  }, [reservas, tw.horasWeb, tw.cierres, tw.docs, tw.ajustes]);
 
-  useEffect(() => { setN(null); }, [pendiente && `${pendiente.fecha}_${pendiente.turno}`]);
-  if (!pendiente) return null;
-  const e = pendiente;
-  const sug = sugerirMesas({ fecha: e.fecha, turno: e.turno, reservas, getTurno, mesasParaPax, libres: e.libres });
-  const ofrecer = n ?? sug.n;
+  if (!pendientes.length) return null;
   const hacer = async (f, ok) => {
     setOcupado(true);
     try { await f(); if (mostrarToast) mostrarToast(ok); }
     catch (err) { if (mostrarToast) mostrarToast("No se pudo guardar. Prueba otra vez.", "error"); }
     setOcupado(false);
   };
-  const boton = (color, bg) => ({ display: "flex", gap: 12, alignItems: "flex-start", textAlign: "left", width: "100%", boxSizing: "border-box", border: `2px solid ${C.linea}`, background: "#fff", borderRadius: 12, padding: "12px 14px", cursor: "pointer", fontFamily: "'Jost', sans-serif", color: C.texto });
-  const ico = (color, bg) => ({ width: 30, height: 30, borderRadius: "50%", background: bg, color, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, flexShrink: 0 });
-
-  return (
-    <div className="overlay" style={{ zIndex: 120 }}>
-      <div className="modal" role="dialog" aria-label="Quedan pocas mesas" style={{ borderTop: `6px solid ${C.po}`, padding: 26, display: "grid", gap: 14, fontFamily: "'Jost', sans-serif" }}>
-        <span style={{ justifySelf: "start", background: C.poBg, color: C.po, borderRadius: 99, padding: "2px 10px", fontSize: 12, fontWeight: 700 }}>Aviso · {nombreDia(e.fecha)} · {NOMBRE[e.turno]}</span>
-        <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 24, color: C.texto, margin: 0 }}>Quedan pocas mesas</h3>
-        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-          <span style={{ fontSize: 34, fontWeight: 700, color: C.po, lineHeight: 1 }}>{e.libres}</span>
-          <span>{e.libres === 1 ? "mesa libre" : "mesas libres"} de {tw.ajustes.mesasPorTurno}<br /><small style={{ color: C.suave }}>{e.ocupadas} ocupadas · web: {e.horas.join(", ")}</small></span>
-        </div>
-        <b>¿Qué hacemos con la web?</b>
-        <div role="button" tabIndex={0} style={boton()} onClick={(ev) => { if (ev.target.closest("[data-paso]") || ocupado) return;
-            hacer(() => ofrecer === e.libres ? acc.abierto(e) : acc.pocas(e, ofrecer), "La web sigue abierta ✓"); }}
-          onKeyDown={(ev) => { if (ev.key === "Enter" && !ocupado) hacer(() => ofrecer === e.libres ? acc.abierto(e) : acc.pocas(e, ofrecer), "La web sigue abierta ✓"); }}>
-          <span style={ico(C.po, C.poBg)}>⏳</span>
-          <span><b style={{ display: "block" }}>Dejarla abierta con {ofrecer} {ofrecer === 1 ? "mesa" : "mesas"}</b>
-            <small style={{ color: C.suave, display: "block" }}>La web solo ofrece esas mesas (grupos de hasta {maxPaxPorMesas(ofrecer)} personas) y se cierra sola al llenarse.</small>
-            {(
-              <span data-paso style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 6, color: C.po, fontWeight: 700, fontSize: 13 }}>
-                Ofrecer
-                <button type="button" disabled={ofrecer <= 1} onClick={() => setN(Math.max(1, ofrecer - 1))} style={{ width: 26, height: 26, borderRadius: "50%", border: `1.5px solid ${C.po}`, background: "#fff", color: C.po, cursor: "pointer" }} aria-label="Menos">−</button>
-                <span style={{ minWidth: 16, textAlign: "center", fontSize: 16 }}>{ofrecer}</span>
-                <button type="button" disabled={ofrecer >= MAX_OFRECER} onClick={() => setN(Math.min(MAX_OFRECER, ofrecer + 1))} style={{ width: 26, height: 26, borderRadius: "50%", border: `1.5px solid ${C.po}`, background: "#fff", color: C.po, cursor: "pointer" }} aria-label="Más">+</button>
-                {ofrecer === 1 ? "mesa" : "mesas"}
-              </span>
-            )}
-            <small data-paso style={{ display: "block", marginTop: 4, color: C.suave }}>Sugerencia: {sug.n} ({sug.porque}).</small>
-            {ofrecer > e.libres && <small data-paso style={{ display: "block", color: C.ce, fontWeight: 600 }}>Son {ofrecer - e.libres} más de las que quedan libres: por si alguien cancela.</small>}
-          </span>
-        </div>
-        <button type="button" disabled={ocupado} style={boton()} onClick={() => hacer(() => acc.cerrar(e), "Turno cerrado en la web ✓")}>
-          <span style={ico(C.ce, C.ceBg)}>✕</span>
-          <span><b style={{ display: "block" }}>Cerrar el turno en la web ya</b>
-            <small style={{ color: C.suave }}>Las mesas que quedan, para teléfono o para quien llegue sin reserva.</small></span>
-        </button>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <small style={{ color: C.suave }}>Si no contestas, sigue abierto hasta llenarse. Se puede cambiar en Cerrar reservas.</small>
-          <button type="button" className="btn-outline" onClick={() => setDescartados((d) => [...d, `${e.fecha}_${e.turno}`])}>Más tarde</button>
-        </div>
+  {
+    const peq = { width: 26, height: 26, borderRadius: "50%", border: `1.5px solid ${C.po}`, background: "#fff", color: C.po, fontSize: 15, lineHeight: 1, cursor: "pointer", fontWeight: 700, padding: 0 };
+    const bot = (bg, color, borde) => ({ border: `1.5px solid ${borde || bg}`, background: bg, color, borderRadius: 7, padding: "5px 10px", fontFamily: "'Jost', sans-serif", fontSize: 13, fontWeight: 600, cursor: ocupado ? "wait" : "pointer", whiteSpace: "nowrap" });
+    const esCostado = estilo === "costado";
+    const DSC = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+    const corto = (f) => { const d = deISO(f); return `${DSC[d.getDay()]} ${d.getDate()}`; };
+    const NC = { t1: "1º turno", t2: "2º turno", noche: "Noche" };
+    return (
+      <div className={esCostado ? "aviso-costado" : ""} style={esCostado
+        ? { position: "fixed", right: 16, bottom: 16, zIndex: 120, width: 330, maxWidth: "calc(100vw - 32px)", display: "grid", gap: 8 }
+        : { display: "grid", gap: 6, marginBottom: 18 }}>
+        {pendientes.map((e) => {
+          const id = `${e.fecha}_${e.turno}`;
+          const n = elegidas[id] ?? e.libres;
+          const quedan = e.libres === 1 ? "queda 1 mesa libre" : `quedan ${e.libres} mesas libres`;
+          const titulo = e.esInicio
+            ? <b style={{ color: C.po }}>🕗 Empieza el turno · {NC[e.turno]} de hoy · {quedan}</b>
+            : <b style={{ color: C.po }}>⚠️ {quedan.charAt(0).toUpperCase() + quedan.slice(1)} · {corto(e.fecha)} · {NC[e.turno]}</b>;
+          const paso = (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <button type="button" style={peq} disabled={ocupado || n <= 1} onClick={() => setElegidas((x) => ({ ...x, [id]: n - 1 }))} aria-label="Una mesa menos">−</button>
+              <b style={{ fontSize: 17, color: C.po, minWidth: 18, textAlign: "center" }}>{n}</b>
+              <button type="button" style={peq} disabled={ocupado || n >= MAX_OFRECER} onClick={() => setElegidas((x) => ({ ...x, [id]: n + 1 }))} aria-label="Una mesa más">+</button>
+            </span>
+          );
+          const nota = n > e.libres ? <span style={{ color: C.ce, fontSize: 12, fontWeight: 600 }}>{n - e.libres} más de las libres</span>
+            : n === e.libres ? <span style={{ color: C.suave, fontSize: 12 }}>sugerido</span> : null;
+          const botones = (<>
+            <button type="button" disabled={ocupado} style={bot(C.verde, "#fff")} onClick={() => hacer(() => (n === e.libres ? acc.abierto(e) : acc.pocas(e, n)), `Web abierta con ${n} ${n === 1 ? "mesa" : "mesas"} ✓`)}>✓ Dejar {n} {n === 1 ? "abierta" : "abiertas"}</button>
+            <button type="button" disabled={ocupado} style={bot("#fff", C.ce, C.ce)} onClick={() => hacer(() => acc.cerrar(e), "Turno cerrado en la web ✓")}>Cerrar turno</button>
+          </>);
+          const cruz = <button type="button" disabled={ocupado} onClick={() => hacer(() => acc.quitarAviso(e), "Aviso quitado ✓")} title="Quitar este aviso (la web sigue igual)" aria-label="Quitar este aviso" style={{ border: "none", background: "none", color: C.po, fontSize: 17, cursor: "pointer", padding: "0 4px", lineHeight: 1 }}>✕</button>;
+          return esCostado ? (
+            <div key={id} role="region" aria-label="Quedan pocas mesas" style={{ background: "#fff8ec", border: `2px solid ${C.po}`, borderRadius: 12, padding: "10px 12px", display: "grid", gap: 8, fontFamily: "'Jost', sans-serif", fontSize: 14, color: C.texto, boxShadow: "0 8px 24px rgba(0,0,0,0.18)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>{titulo}{cruz}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}><span style={{ fontSize: 13 }}>Dejar en la web:</span>{paso}{nota}</div>
+              <div style={{ display: "flex", gap: 6 }}>{botones}</div>
+            </div>
+          ) : (
+            <div key={id} role="region" aria-label="Quedan pocas mesas" style={{ background: "#fff8ec", border: `1.5px solid ${C.po}`, borderRadius: 10, padding: "6px 10px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", fontFamily: "'Jost', sans-serif", fontSize: 14, color: C.texto }}>
+              {titulo}
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span style={{ fontSize: 13 }}>Dejar en la web:</span>{paso}{nota}</span>
+              <span style={{ display: "inline-flex", gap: 6, marginLeft: "auto" }}>{botones}</span>
+              {cruz}
+            </div>
+          );
+        })}
       </div>
-    </div>
-  );
+    );
+  }
+
+  return null;
 }
