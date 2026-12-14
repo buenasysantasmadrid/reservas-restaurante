@@ -1,7 +1,7 @@
 // ============================================================================
 // Turnos web (08/12/2026, Luciana): pestaña para decidir qué ofrece la web de
 // reservas en cada turno, contando MESAS libres, y aviso cuando quedan pocas.
-// - Mesas por turno: 14. Aviso con 3 libres o menos (iguales en el script,
+// - Mesas por turno: 16. Aviso con 3 libres o menos (iguales en el script,
 //   apps-script/TurnosWeb.js).
 // - Con cabeceras: 1 mesa = hasta 3 personas, 2 = 6, 3 = 8, 4 o más = 9.
 // - Cerrar: tabla "cierres" de Supabase (la misma que el Panel de turnos de la web).
@@ -14,7 +14,7 @@ import { useState, useEffect, useMemo } from "react";
 import { collection, doc, onSnapshot, setDoc } from "firebase/firestore";
 
 // Valores de partida: se cambian con la ruedita ⚙ (Firestore ajustesReservas/turnosWeb)
-export const AJUSTES_INICIALES = { mesasPorTurno: 14, avisoMesas: 3, telegram: true };
+export const AJUSTES_INICIALES = { mesasPorTurno: 16, avisoMesas: 3, telegram: true };
 const SUPABASE_URL = "https://tlfyjbwqcolwiwvvrrze.supabase.co";
 const SUPABASE_KEY = "sb_publishable_08GcJ_BFM1rqQbA0pbpYuQ_a3daf8Hj";
 const TURNOS = ["t1", "t2", "noche"];
@@ -352,7 +352,7 @@ function Ajustes({ tw, cerrar, mostrarToast }) {
   const num = { width: 80, fontSize: 18, fontWeight: 600, padding: "6px 10px", border: `1.5px solid ${C.linea}`, borderRadius: 6, fontFamily: "'Jost', sans-serif" };
   const ayuda = { fontSize: 12, color: C.suave };
   const guardar = async () => {
-    const m = Math.max(1, Math.min(40, Number(v.mesasPorTurno) || 14)), a = Math.max(1, Math.min(m, Number(v.avisoMesas) || 3));
+    const m = Math.max(1, Math.min(40, Number(v.mesasPorTurno) || 16)), a = Math.max(1, Math.min(m, Number(v.avisoMesas) || 3));
     setGuardando(true);
     try { await tw.guardarAjustes({ mesasPorTurno: m, avisoMesas: a, telegram: !!v.telegram }); if (mostrarToast) mostrarToast("Configuración guardada ✓"); cerrar(); }
     catch (e) { if (mostrarToast) mostrarToast("No se pudo guardar. Prueba otra vez.", "error"); }
